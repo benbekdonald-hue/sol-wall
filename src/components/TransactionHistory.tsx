@@ -141,10 +141,16 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({
       ];
     });
 
+    const formatSafeCsvCell = (value: unknown): string => {
+      const raw = String(value ?? '');
+      const neutralized = /^[ \t\r]*[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return `"${neutralized.replace(/"/g, '""')}"`;
+    };
+
     const csvContent =
       '\uFEFF' +
       [headers, ...rows]
-        .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(','))
+        .map((row) => row.map(formatSafeCsvCell).join(','))
         .join('\n');
 
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });

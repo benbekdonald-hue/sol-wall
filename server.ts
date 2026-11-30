@@ -1155,6 +1155,70 @@ async function estimateDynamicNetworkFees(
 
 async function createAppServer() {
   const app = express();
+  app.disable('x-powered-by');
+
+  // Global defensive response headers & no-store caching on authenticated APIs
+  app.use((req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'geolocation=(), microphone=()');
+    if (req.path.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Pragma', 'no-cache');
+      res.setHeader('Expires', '0');
+    }
+    next();
+  });
+
+  // Block direct HTTP access to server source, security rules, lockfiles, env files, and metadata
+  const BLOCKED_EXACT_PATHS = new Set([
+    '/server.ts',
+    '/server.js',
+    '/vite.config.ts',
+    '/firestore.rules',
+    '/firebase-blueprint.json',
+    '/security_spec.md',
+    '/package.json',
+    '/package-lock.json',
+    '/bun.lock',
+    '/bun.lockb',
+    '/tsconfig.json',
+    '/eslint.config.mjs',
+    '/metadata.json',
+    '/walkthrough.md',
+  ]);
+  const BLOCKED_PREFIXES = ['/.env', '/.data', '/.git', '/.aistudio', '/.gitignore', '/.npmrc'];
+
+  app.use((req, res, next) => {
+    let decodedPath = '';
+    try {
+      decodedPath = decodeURIComponent(req.path).toLowerCase();
+    } catch {
+      res.status(400).json({ error: 'Permintaan URL tidak valid.' });
+      return;
+    }
+
+    const normalized = path.posix.normalize(decodedPath);
+    if (
+      BLOCKED_EXACT_PATHS.has(normalized) ||
+      BLOCKED_PREFIXES.some((prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`) || normalized.startsWith(`${prefix}.`))
+    ) {
+      res.status(404).type('text/plain').send('Not Found');
+      return;
+    }
+
+    if (normalized === '/firebase-applet-config.json') {
+      const isViteModuleImport =
+        process.env.NODE_ENV !== 'production' && Object.prototype.hasOwnProperty.call(req.query, 'import');
+      if (!isViteModuleImport) {
+        res.status(404).type('text/plain').send('Not Found');
+        return;
+      }
+    }
+
+    next();
+  });
+
   app.use(express.json({ limit: '1mb' }));
 
   // Verify Firebase ID token per request & bind strict per-UID isolation
@@ -1216,36 +1280,85 @@ async function createAppServer() {
       syncOnChain?: boolean;
     };
 
-    const zeroBalances = createZeroAssetBalances();
+    const validWalletModes: WalletMode[] = ['NONE', 'HD_WALLET', 'EXTENSION', 'CUSTOM_ADDRESS'];
+    const validPriorities: PaymentPriority[] = [
+      'AUTO_USDC_FIRST',
+      'AUTO_USDT_FIRST',
+      'USDC_ONLY',
+      'USDT_ONLY',
+    ];
+
+    const sanitizeBalances = (raw: unknown): Record<CryptoAssetId, number> => {
+      const result = createZeroAssetBalances();
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+        return result;
+      }
+      const source = raw as Record<string, unknown>;
+      for (const asset of CRYPTO_ASSETS) {
+        const val = Number(source[asset.id]);
+        if (Number.isFinite(val) && val >= 0 && val <= 1_000_000_000) {
+          result[asset.id] = roundAmount(val, 8);
+        }
+      }
+      return result;
+    };
+
+    let safeSolanaAddr: string | null = null;
+    if (typeof body.addresses?.solana === 'string' && body.addresses.solana.trim()) {
+      try {
+        safeSolanaAddr = new PublicKey(body.addresses.solana.trim()).toBase58();
+      } catch {
+        safeSolanaAddr = null;
+      }
+    }
+
+    let safeEvmAddr: string | null = null;
+    if (typeof body.addresses?.evm === 'string' && body.addresses.evm.trim()) {
+      if (ethers.isAddress(body.addresses.evm.trim())) {
+        safeEvmAddr = ethers.getAddress(body.addresses.evm.trim());
+      }
+    }
+
+    const safeSolanaSecretKey =
+      Array.isArray(body.decryptedSecrets?.solanaSecretKey) &&
+      body.decryptedSecrets.solanaSecretKey.length === 64 &&
+      body.decryptedSecrets.solanaSecretKey.every(
+        (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 255
+      )
+        ? body.decryptedSecrets.solanaSecretKey
+        : null;
+
     const store: PersistedStore = {
-      walletMode: body.walletMode ?? 'NONE',
+      walletMode:
+        body.walletMode && validWalletModes.includes(body.walletMode)
+          ? body.walletMode
+          : 'NONE',
       mnemonic:
         typeof body.decryptedSecrets?.mnemonic === 'string'
-          ? body.decryptedSecrets.mnemonic
+          ? body.decryptedSecrets.mnemonic.slice(0, 512)
           : null,
       evmPrivateKey:
         typeof body.decryptedSecrets?.evmPrivateKey === 'string'
-          ? body.decryptedSecrets.evmPrivateKey
+          ? body.decryptedSecrets.evmPrivateKey.slice(0, 128)
           : null,
-      solanaSecretKey: Array.isArray(body.decryptedSecrets?.solanaSecretKey)
-        ? body.decryptedSecrets.solanaSecretKey
-        : null,
+      solanaSecretKey: safeSolanaSecretKey,
       addresses: {
-        solana:
-          typeof body.addresses?.solana === 'string' && body.addresses.solana
-            ? body.addresses.solana
-            : null,
-        evm:
-          typeof body.addresses?.evm === 'string' && body.addresses.evm
-            ? body.addresses.evm
-            : null,
+        solana: safeSolanaAddr,
+        evm: safeEvmAddr,
       },
-      assetBalances: { ...zeroBalances, ...(body.assetBalances ?? {}) },
-      onChainBaseline: { ...zeroBalances, ...(body.onChainBaseline ?? {}) },
-      lastSyncedAt: typeof body.lastSyncedAt === 'string' ? body.lastSyncedAt : null,
-      priority: body.priority ?? 'AUTO_USDC_FIRST',
-      addressBook: Array.isArray(body.addressBook) ? body.addressBook : [],
-      transactions: Array.isArray(body.transactions) ? body.transactions : [],
+      assetBalances: sanitizeBalances(body.assetBalances),
+      onChainBaseline: sanitizeBalances(body.onChainBaseline),
+      lastSyncedAt: typeof body.lastSyncedAt === 'string' ? body.lastSyncedAt.slice(0, 64) : null,
+      priority:
+        body.priority && validPriorities.includes(body.priority)
+          ? body.priority
+          : 'AUTO_USDC_FIRST',
+      addressBook: Array.isArray(body.addressBook)
+        ? body.addressBook.filter((item) => item && typeof item === 'object').slice(0, 200)
+        : [],
+      transactions: Array.isArray(body.transactions)
+        ? body.transactions.filter((item) => item && typeof item === 'object').slice(0, 500)
+        : [],
     };
 
     userStores.set(uid, store);
@@ -1701,7 +1814,9 @@ async function createAppServer() {
       walletAddress: targetAddr,
       counterpartyAddress: senderAddress,
       mintAddress: asset.contractOrMint || 'Native Asset',
-      memo: body.memo?.trim() || `Terima ${asset.symbol} di ${asset.networkName}`,
+      memo:
+        (typeof body.memo === 'string' ? body.memo.trim().slice(0, 200) : '') ||
+        `Terima ${asset.symbol} di ${asset.networkName}`,
       conversion: {
         totalIdr: amountIdr,
         deductions: [
@@ -1898,7 +2013,7 @@ async function createAppServer() {
         asset.chainFamily === 'EVM' ? ethers.getAddress(toAddress) : toAddress,
       mintAddress: asset.contractOrMint || 'Native Asset',
       memo:
-        body.memo?.trim() ||
+        (typeof body.memo === 'string' ? body.memo.trim().slice(0, 200) : '') ||
         `Kirim ${asset.symbol} (${selectedFee.label} · ${selectedFee.gasPriceLabel})`,
       conversion: {
         totalIdr: amountIdr,
@@ -1984,7 +2099,10 @@ async function createAppServer() {
       label,
       chainFamily,
       address: normalizedAddress,
-      notes: body.notes?.trim() || undefined,
+      notes:
+        typeof body.notes === 'string' && body.notes.trim()
+          ? body.notes.trim().slice(0, 200)
+          : undefined,
       createdAt: new Date().toISOString(),
     };
 
@@ -2447,6 +2565,34 @@ async function createAppServer() {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
+
+  // Non-leaking error handler so malformed JSON or internal errors never expose stack traces
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      _next: express.NextFunction
+    ) => {
+      const status =
+        typeof err === 'object' &&
+        err !== null &&
+        'status' in err &&
+        typeof (err as { status?: unknown }).status === 'number'
+          ? (err as { status: number }).status
+          : 500;
+      const isSyntax = err instanceof SyntaxError && status === 400;
+      if (req.path.startsWith('/api/') || isSyntax) {
+        res.status(isSyntax ? 400 : status >= 400 && status < 600 ? status : 500).json({
+          error: isSyntax
+            ? 'Format permintaan JSON tidak valid.'
+            : 'Terjadi kesalahan saat memproses permintaan.',
+        });
+        return;
+      }
+      res.status(500).type('text/plain').send('Internal Server Error');
+    }
+  );
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`SolPay IDR server running on http://localhost:${PORT}`);

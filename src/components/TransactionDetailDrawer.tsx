@@ -29,8 +29,17 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
   const isSwap = transaction.type === 'SWAP';
   const isOutflow = isQris || isSend;
   const networkLabel = transaction.networkName || transaction.solanaNetwork;
-  const explorerHref =
-    transaction.explorerUrl || `https://solscan.io/account/${transaction.walletAddress}`;
+  const fallbackExplorer = `https://solscan.io/account/${encodeURIComponent(transaction.walletAddress)}`;
+  const explorerHref = (() => {
+    const raw = transaction.explorerUrl?.trim();
+    if (!raw) return fallbackExplorer;
+    try {
+      const parsed = new URL(raw);
+      return parsed.protocol === 'https:' ? parsed.toString() : fallbackExplorer;
+    } catch {
+      return fallbackExplorer;
+    }
+  })();
 
   const copyValue = async (key: string, value: string) => {
     try {
@@ -423,7 +432,7 @@ export const TransactionDetailDrawer: React.FC<TransactionDetailDrawerProps> = (
           <a
             href={explorerHref}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 hover:text-emerald-800"
           >
             <span>Lihat di Explorer</span>
