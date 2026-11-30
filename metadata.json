@@ -1,0 +1,6 @@
+{
+  "name": "SolPay IDR",
+  "description": "Wallet USDC dan USDT jaringan Solana dengan pembayaran QRIS konversi otomatis ke Rupiah dan riwayat transaksi detail.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

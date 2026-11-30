@@ -1,0 +1,291 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global catch-all default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidWalletMode(mode) {
+      return mode is string && mode in ['NONE', 'HD_WALLET', 'EXTENSION', 'CUSTOM_ADDRESS'];
+    }
+
+    function isValidPriority(priority) {
+      return priority is string && priority in ['AUTO_USDC_FIRST', 'AUTO_USDT_FIRST', 'USDC_ONLY', 'USDT_ONLY'];
+    }
+
+    function isValidUserWallet(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'email',
+          'walletMode',
+          'hasRecoveryPhrase',
+          'solanaAddress',
+          'evmAddress',
+          'priority',
+          'ownerPasswordVerifier',
+          'vaultCiphertext',
+          'vaultIv',
+          'vaultSalt',
+          'assetBalances',
+          'onChainBaseline',
+          'lastSyncedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'email',
+          'walletMode',
+          'hasRecoveryPhrase',
+          'solanaAddress',
+          'evmAddress',
+          'priority',
+          'ownerPasswordVerifier',
+          'vaultCiphertext',
+          'vaultIv',
+          'vaultSalt',
+          'assetBalances',
+          'onChainBaseline',
+          'lastSyncedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && isValidWalletMode(data.walletMode)
+        && data.hasRecoveryPhrase is bool
+        && data.solanaAddress is string && data.solanaAddress.size() <= 64
+        && data.evmAddress is string && data.evmAddress.size() <= 64
+        && isValidPriority(data.priority)
+        && data.ownerPasswordVerifier is string && data.ownerPasswordVerifier.size() >= 16 && data.ownerPasswordVerifier.size() <= 256
+        && data.vaultCiphertext is string && data.vaultCiphertext.size() <= 4096
+        && data.vaultIv is string && data.vaultIv.size() <= 128
+        && data.vaultSalt is string && data.vaultSalt.size() <= 128
+        && data.assetBalances is map && data.assetBalances.size() <= 20
+        && data.onChainBaseline is map && data.onChainBaseline.size() <= 20
+        && data.lastSyncedAt is string && data.lastSyncedAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAddressBookEntry(data, userId, entryId) {
+      return data.keys().hasAll(['id', 'uid', 'label', 'chainFamily', 'address', 'notes', 'createdAt'])
+        && data.keys().hasOnly(['id', 'uid', 'label', 'chainFamily', 'address', 'notes', 'createdAt'])
+        && isValidId(data.id)
+        && data.id == entryId
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.chainFamily is string && data.chainFamily in ['SOLANA', 'EVM']
+        && data.address is string && data.address.size() >= 20 && data.address.size() <= 128
+        && data.notes is string && data.notes.size() <= 200
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'id',
+          'uid',
+          'referenceCode',
+          'type',
+          'status',
+          'timestamp',
+          'primaryToken',
+          'totalTokenAmount',
+          'amountIdr',
+          'rateAtExecution',
+          'solanaNetwork',
+          'solanaSignature',
+          'walletAddress',
+          'mintAddress',
+          'conversion',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'uid',
+          'referenceCode',
+          'type',
+          'status',
+          'timestamp',
+          'primaryToken',
+          'totalTokenAmount',
+          'amountIdr',
+          'rateAtExecution',
+          'solanaNetwork',
+          'solanaSignature',
+          'walletAddress',
+          'mintAddress',
+          'assetId',
+          'assetSymbol',
+          'networkName',
+          'chainFamily',
+          'explorerUrl',
+          'counterpartyAddress',
+          'memo',
+          'qris',
+          'swap',
+          'conversion',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == txId
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.referenceCode is string && data.referenceCode.size() >= 1 && data.referenceCode.size() <= 64
+        && data.type is string && data.type in ['RECEIVE', 'SEND', 'QRIS_PAYMENT', 'SWAP']
+        && data.status is string && data.status in ['COMPLETED', 'PENDING', 'FAILED']
+        && data.timestamp is string && data.timestamp.size() >= 1 && data.timestamp.size() <= 64
+        && data.primaryToken is string && data.primaryToken.size() >= 1 && data.primaryToken.size() <= 32
+        && data.totalTokenAmount is number && data.totalTokenAmount >= 0
+        && data.amountIdr is number && data.amountIdr >= 0
+        && data.rateAtExecution is number && data.rateAtExecution >= 0
+        && data.solanaNetwork is string && data.solanaNetwork.size() <= 64
+        && data.solanaSignature is string && data.solanaSignature.size() <= 160
+        && data.walletAddress is string && data.walletAddress.size() <= 128
+        && data.mintAddress is string && data.mintAddress.size() <= 128
+        && (!('assetId' in data) || (data.assetId is string && data.assetId.size() <= 64))
+        && (!('assetSymbol' in data) || (data.assetSymbol is string && data.assetSymbol.size() <= 32))
+        && (!('networkName' in data) || (data.networkName is string && data.networkName.size() <= 64))
+        && (!('chainFamily' in data) || (data.chainFamily is string && data.chainFamily in ['SOLANA', 'EVM']))
+        && (!('explorerUrl' in data) || (data.explorerUrl is string && data.explorerUrl.size() <= 256))
+        && (!('counterpartyAddress' in data) || (data.counterpartyAddress is string && data.counterpartyAddress.size() <= 128))
+        && (!('memo' in data) || (data.memo is string && data.memo.size() <= 256))
+        && (!('qris' in data) || data.qris is map)
+        && (!('swap' in data) || data.swap is map)
+        && data.conversion is map
+        && data.createdAt is timestamp;
+    }
+
+    match /users/{userId} {
+      // Strictly owner-only read; prevent cross-user list scraping
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWallet(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidUserWallet(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action 1: Sync wallet state, balances, addresses, or encrypted vault
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'walletMode',
+            'hasRecoveryPhrase',
+            'solanaAddress',
+            'evmAddress',
+            'assetBalances',
+            'onChainBaseline',
+            'lastSyncedAt',
+            'vaultCiphertext',
+            'vaultIv',
+            'vaultSalt',
+            'updatedAt'
+          ]) ||
+          // Action 2: Update QRIS payment priority
+          incoming().diff(existing()).affectedKeys().hasOnly(['priority', 'updatedAt']) ||
+          // Action 3: Rotate owner lock password verifier and re-encrypted vault
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'ownerPasswordVerifier',
+            'vaultCiphertext',
+            'vaultIv',
+            'vaultSalt',
+            'updatedAt'
+          ]) ||
+          // Action 4: Reset wallet data while retaining account ownership
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'walletMode',
+            'hasRecoveryPhrase',
+            'solanaAddress',
+            'evmAddress',
+            'priority',
+            'ownerPasswordVerifier',
+            'vaultCiphertext',
+            'vaultIv',
+            'vaultSalt',
+            'assetBalances',
+            'onChainBaseline',
+            'lastSyncedAt',
+            'updatedAt'
+          ])
+        );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /addressBook/{entryId} {
+        allow get: if isValidId(userId) && isValidId(entryId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && isValidAddressBookEntry(incoming(), userId, entryId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+
+        allow update: if false;
+
+        allow delete: if isValidId(userId)
+          && isValidId(entryId)
+          && isOwner(userId)
+          && existing().uid == request.auth.uid
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+      }
+
+      match /transactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.uid == request.auth.uid;
+
+        allow create: if isValidId(userId)
+          && isValidId(txId)
+          && isOwner(userId)
+          && isValidTransaction(incoming(), userId, txId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+
+        // Immutable transaction ledger
+        allow update: if false;
+
+        allow delete: if isValidId(userId)
+          && isValidId(txId)
+          && isOwner(userId)
+          && existing().uid == request.auth.uid
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+      }
+    }
+  }
+}

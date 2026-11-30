@@ -1,0 +1,293 @@
+{
+  "entities": {
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "Isolated per-user multi-chain wallet state, encrypted secret vault, and owner password verifier synced across user devices.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the wallet owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified owner email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "walletMode": {
+          "type": "string",
+          "description": "Active wallet connection mode.",
+          "enum": ["NONE", "HD_WALLET", "EXTENSION", "CUSTOM_ADDRESS"]
+        },
+        "hasRecoveryPhrase": {
+          "type": "boolean",
+          "description": "Whether the user has an encrypted 12/24-word recovery phrase stored in the vault."
+        },
+        "solanaAddress": {
+          "type": "string",
+          "description": "Connected Solana Base58 public address (empty string if unset).",
+          "maxLength": 64
+        },
+        "evmAddress": {
+          "type": "string",
+          "description": "Connected EVM 0x checksum address (empty string if unset).",
+          "maxLength": 64
+        },
+        "priority": {
+          "type": "string",
+          "description": "Automatic QRIS stablecoin conversion priority.",
+          "enum": ["AUTO_USDC_FIRST", "AUTO_USDT_FIRST", "USDC_ONLY", "USDT_ONLY"]
+        },
+        "ownerPasswordVerifier": {
+          "type": "string",
+          "description": "PBKDF2 salted verifier hash of the user's owner lock password.",
+          "minLength": 16,
+          "maxLength": 256
+        },
+        "vaultCiphertext": {
+          "type": "string",
+          "description": "AES-256-GCM ciphertext of encrypted mnemonic and keys (empty string if unset).",
+          "maxLength": 4096
+        },
+        "vaultIv": {
+          "type": "string",
+          "description": "Base64 IV used to decrypt vaultCiphertext.",
+          "maxLength": 128
+        },
+        "vaultSalt": {
+          "type": "string",
+          "description": "Base64 PBKDF2 salt used to derive the vault encryption key.",
+          "maxLength": 128
+        },
+        "assetBalances": {
+          "type": "object",
+          "description": "Per-asset balance map across Solana and EVM L1/L2 networks."
+        },
+        "onChainBaseline": {
+          "type": "object",
+          "description": "Last synced on-chain baseline map for delta detection."
+        },
+        "lastSyncedAt": {
+          "type": "string",
+          "description": "ISO timestamp of the latest on-chain balance sync.",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "walletMode",
+        "hasRecoveryPhrase",
+        "solanaAddress",
+        "evmAddress",
+        "priority",
+        "ownerPasswordVerifier",
+        "vaultCiphertext",
+        "vaultIv",
+        "vaultSalt",
+        "assetBalances",
+        "onChainBaseline",
+        "lastSyncedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AddressBookEntryDoc": {
+      "title": "AddressBookEntryDoc",
+      "description": "Saved Solana or EVM recipient contact belonging strictly to a single user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "chainFamily": {
+          "type": "string",
+          "enum": ["SOLANA", "EVM"]
+        },
+        "address": {
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 128
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "uid", "label", "chainFamily", "address", "notes", "createdAt"]
+    },
+    "TransactionDoc": {
+      "title": "TransactionDoc",
+      "description": "Immutable per-user transaction record (Receive, Send, QRIS Payment, or DEX Swap).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "referenceCode": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "type": {
+          "type": "string",
+          "enum": ["RECEIVE", "SEND", "QRIS_PAYMENT", "SWAP"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["COMPLETED", "PENDING", "FAILED"]
+        },
+        "timestamp": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "primaryToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "totalTokenAmount": {
+          "type": "number"
+        },
+        "amountIdr": {
+          "type": "number"
+        },
+        "rateAtExecution": {
+          "type": "number"
+        },
+        "solanaNetwork": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "solanaSignature": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "walletAddress": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "mintAddress": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assetId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "assetSymbol": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "networkName": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "chainFamily": {
+          "type": "string",
+          "enum": ["SOLANA", "EVM"]
+        },
+        "explorerUrl": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "counterpartyAddress": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "memo": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "qris": {
+          "type": "object"
+        },
+        "swap": {
+          "type": "object"
+        },
+        "conversion": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "uid",
+        "referenceCode",
+        "type",
+        "status",
+        "timestamp",
+        "primaryToken",
+        "totalTokenAmount",
+        "amountIdr",
+        "rateAtExecution",
+        "solanaNetwork",
+        "solanaSignature",
+        "walletAddress",
+        "mintAddress",
+        "conversion",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "Primary per-user wallet state and encrypted vault document, strictly owned by userId."
+    },
+    "/users/{userId}/addressBook/{entryId}": {
+      "schema": { "$ref": "#/entities/AddressBookEntryDoc" },
+      "description": "Saved address book contacts strictly isolated per user."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/TransactionDoc" },
+      "description": "Immutable wallet transaction log strictly isolated per user."
+    }
+  }
+}
