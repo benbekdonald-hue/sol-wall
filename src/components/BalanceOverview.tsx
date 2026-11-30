@@ -34,7 +34,6 @@ interface BalanceOverviewProps {
   biometricMethod: BiometricMethod;
   powerSaverMode: PowerSaverMode;
   powerSaverStatus: PowerSaverStatus;
-  usingEnvPassword: boolean;
   userEmail?: string | null;
   onOpenQris: () => void;
   onOpenReceive: () => void;
@@ -78,7 +77,6 @@ export const BalanceOverview: React.FC<BalanceOverviewProps> = ({
   biometricMethod,
   powerSaverMode,
   powerSaverStatus,
-  usingEnvPassword,
   userEmail,
   onOpenQris,
   onOpenReceive,
@@ -654,16 +652,14 @@ export const BalanceOverview: React.FC<BalanceOverviewProps> = ({
               <span>Pengaturan Profil {biometricLoginEnabled ? '(Login Biometrik Aktif)' : ''}</span>
             </button>
 
-            {!usingEnvPassword && (
-              <button
-                type="button"
-                onClick={onOpenChangePassword}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-              >
-                <KeyRound className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
-                <span>Ubah Password</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={onOpenChangePassword}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+            >
+              <KeyRound className="h-3.5 w-3.5 text-slate-500" aria-hidden="true" />
+              <span>Ubah Password</span>
+            </button>
 
             <button
               type="button"

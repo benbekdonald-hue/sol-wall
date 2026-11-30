@@ -1558,7 +1558,6 @@ export default function App() {
               biometricMethod={biometricMethod}
               powerSaverMode={powerSaverMode}
               powerSaverStatus={powerSaverStatus}
-              usingEnvPassword={false}
               userEmail={firebaseUser.email}
               onOpenQris={handleOpenQris}
               onOpenReceive={() => {

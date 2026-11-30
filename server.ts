@@ -55,21 +55,11 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
-const DATA_DIR = path.join(__dirname, '.data');
-const LEGACY_STORE_PATH = path.join(DATA_DIR, 'wallet-store.json');
-
-// Remove legacy shared single-user store file if present so user data never mixes
-if (fs.existsSync(LEGACY_STORE_PATH)) {
-  try {
-    fs.unlinkSync(LEGACY_STORE_PATH);
-  } catch {
-    // Ignore cleanup errors
-  }
-}
 
 const firebaseConfigPath = path.join(__dirname, 'firebase-applet-config.json');
-let firebaseProjectId = '';
-if (fs.existsSync(firebaseConfigPath)) {
+let firebaseProjectId =
+  process.env.FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '';
+if (!firebaseProjectId && fs.existsSync(firebaseConfigPath)) {
   try {
     const parsedCfg = JSON.parse(fs.readFileSync(firebaseConfigPath, 'utf8')) as {
       projectId?: string;
@@ -1208,8 +1198,11 @@ async function createAppServer() {
     }
 
     if (normalized === '/firebase-applet-config.json') {
+      const fetchDest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
       const isViteModuleImport =
-        process.env.NODE_ENV !== 'production' && Object.prototype.hasOwnProperty.call(req.query, 'import');
+        process.env.NODE_ENV !== 'production' &&
+        Object.prototype.hasOwnProperty.call(req.query, 'import') &&
+        (!fetchDest || fetchDest === 'script');
       if (!isViteModuleImport) {
         res.status(404).type('text/plain').send('Not Found');
         return;

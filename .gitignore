@@ -7,4 +7,7 @@ coverage/
 .env*
 !.env.example
 .data/
-
+firebase-applet-config.json
+!firebase-applet-config.example.json
+.aistudio/
+DRAFT_firestore.rules

@@ -100,7 +100,6 @@ export interface SecretKeyBundle {
 export interface WalletAuthStatus {
   passwordConfigured: boolean;
   unlocked: boolean;
-  usingEnvPassword: boolean;
 }
 
 export type TransactionType = 'RECEIVE' | 'SEND' | 'QRIS_PAYMENT' | 'SWAP';
